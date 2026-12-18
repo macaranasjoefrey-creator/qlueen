@@ -1,0 +1,6 @@
+{
+  "name": "QLUEEN AI",
+  "description": "QLUEEN AI — Create. Animate. Bring Stories to Life. An AI-powered cinematic video generation studio.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

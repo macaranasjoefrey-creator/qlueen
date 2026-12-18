@@ -1,0 +1,551 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated studio user profile, role, account status, and credit balance.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 200
+        },
+        "role": {
+          "type": "string",
+          "enum": ["user", "admin"]
+        },
+        "accountStatus": {
+          "type": "string",
+          "enum": ["active", "suspended"]
+        },
+        "creditBalance": {
+          "type": "number"
+        },
+        "avatarUrl": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "name", "email", "role", "accountStatus", "creditBalance", "createdAt", "updatedAt"]
+    },
+    "AdminGrant": {
+      "title": "AdminGrant",
+      "description": "Explicit administrator privilege marker document.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 200
+        },
+        "grantedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "grantedAt"]
+    },
+    "Project": {
+      "title": "Project",
+      "description": "Video creation project organizing storyboard clips and generated outputs.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "thumbnailUrl": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "clipCount": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["userId", "name", "description", "clipCount", "createdAt", "updatedAt"]
+    },
+    "StoryboardClip": {
+      "title": "StoryboardClip",
+      "description": "Individual clip inside a multi-clip storyboard project.",
+      "type": "object",
+      "properties": {
+        "projectId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "clipNumber": {
+          "type": "number"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "prompt": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 3000
+        },
+        "negativePrompt": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "referenceImageUrl": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "characterId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "duration": {
+          "type": "number"
+        },
+        "aspectRatio": {
+          "type": "string",
+          "enum": ["16:9", "9:16", "1:1"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["draft", "pending", "queued", "processing", "completed", "failed", "cancelled"]
+        },
+        "generationId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "outputUrl": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "previousInteractionId": {
+          "type": "string",
+          "maxLength": 256
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["projectId", "userId", "clipNumber", "title", "prompt", "duration", "aspectRatio", "status", "createdAt", "updatedAt"]
+    },
+    "Generation": {
+      "title": "Generation",
+      "description": "Asynchronous AI video generation job record and result metadata.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "projectId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "clipId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "provider": {
+          "type": "string",
+          "enum": ["kling", "gemini_omni"]
+        },
+        "providerTaskId": {
+          "type": "string",
+          "maxLength": 256
+        },
+        "prompt": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 3000
+        },
+        "negativePrompt": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "characterDescription": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "motionDescription": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "cameraMovement": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "lighting": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "sceneDescription": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "visualStyle": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "generationType": {
+          "type": "string",
+          "enum": ["text_to_video", "image_to_video", "video_to_video", "video_extension"]
+        },
+        "duration": {
+          "type": "number"
+        },
+        "aspectRatio": {
+          "type": "string",
+          "enum": ["16:9", "9:16", "1:1"]
+        },
+        "resolution": {
+          "type": "string",
+          "enum": ["720p", "1080p"]
+        },
+        "creativityLevel": {
+          "type": "number"
+        },
+        "motionStrength": {
+          "type": "number"
+        },
+        "creditCost": {
+          "type": "number"
+        },
+        "refunded": {
+          "type": "boolean"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "queued", "processing", "completed", "failed", "cancelled"]
+        },
+        "outputUrl": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "thumbnailUrl": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "sourceAssetUrl": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "errorMessage": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "completedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["userId", "title", "provider", "prompt", "generationType", "duration", "aspectRatio", "resolution", "creditCost", "refunded", "status", "createdAt", "updatedAt"]
+    },
+    "UploadedAsset": {
+      "title": "UploadedAsset",
+      "description": "User-uploaded image or video reference asset stored on media server.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "projectId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "fileName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "fileType": {
+          "type": "string",
+          "enum": ["image", "video"]
+        },
+        "mimeType": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "fileSize": {
+          "type": "number"
+        },
+        "storageUrl": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["userId", "fileName", "fileType", "mimeType", "fileSize", "storageUrl", "createdAt"]
+    },
+    "Character": {
+      "title": "Character",
+      "description": "Reusable character profile for consistent AI video prompting.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1500
+        },
+        "styleNotes": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "primaryImageUrl": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["userId", "name", "description", "createdAt", "updatedAt"]
+    },
+    "CharacterReference": {
+      "title": "CharacterReference",
+      "description": "Reference image attached to a character profile.",
+      "type": "object",
+      "properties": {
+        "characterId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "imageUrl": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000
+        },
+        "label": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["characterId", "userId", "imageUrl", "createdAt"]
+    },
+    "CreditTransaction": {
+      "title": "CreditTransaction",
+      "description": "Immutable credit balance ledger entry.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "amount": {
+          "type": "number"
+        },
+        "transactionType": {
+          "type": "string",
+          "enum": ["signup_bonus", "generation_debit", "refund", "admin_adjustment", "purchase"]
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 250
+        },
+        "generationId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["userId", "amount", "transactionType", "description", "createdAt"]
+    },
+    "PromptPreset": {
+      "title": "PromptPreset",
+      "description": "Saved studio prompt configuration preset.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "positivePrompt": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 3000
+        },
+        "negativePrompt": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "characterDescription": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "motionDescription": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "cameraMovement": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "lighting": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "sceneDescription": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "visualStyle": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["userId", "name", "positivePrompt", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "User profile, role, account status, and credit balance."
+    },
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/AdminGrant" },
+      "description": "Explicit administrator privileges."
+    },
+    "/projects/{projectId}": {
+      "schema": { "$ref": "#/entities/Project" },
+      "description": "User-owned video creation projects."
+    },
+    "/projects/{projectId}/clips/{clipId}": {
+      "schema": { "$ref": "#/entities/StoryboardClip" },
+      "description": "Storyboard clips belonging to a project."
+    },
+    "/generations/{generationId}": {
+      "schema": { "$ref": "#/entities/Generation" },
+      "description": "AI video generation jobs and completed video records."
+    },
+    "/uploadedAssets/{assetId}": {
+      "schema": { "$ref": "#/entities/UploadedAsset" },
+      "description": "User-uploaded image and video assets."
+    },
+    "/characters/{characterId}": {
+      "schema": { "$ref": "#/entities/Character" },
+      "description": "User-owned character consistency profiles."
+    },
+    "/characters/{characterId}/references/{referenceId}": {
+      "schema": { "$ref": "#/entities/CharacterReference" },
+      "description": "Reference images belonging to a character profile."
+    },
+    "/creditTransactions/{transactionId}": {
+      "schema": { "$ref": "#/entities/CreditTransaction" },
+      "description": "User credit transaction ledger."
+    },
+    "/promptPresets/{presetId}": {
+      "schema": { "$ref": "#/entities/PromptPreset" },
+      "description": "Saved user prompt templates."
+    }
+  }
+}

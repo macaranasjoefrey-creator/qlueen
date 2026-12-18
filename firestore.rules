@@ -1,0 +1,501 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // 1. Global Default-Deny Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // 2. Hardened Primitives & Identity Helpers
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isVerified() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isVerified() && (
+        request.auth.token.email == 'macaranasjoefrey@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidUrl(val) {
+      return val is string && val.size() <= 1000 && (
+        val == '' ||
+        val.matches('^https://.*') ||
+        val.matches('^http://.*') ||
+        val.matches('^/api/assets/file/.*')
+      );
+    }
+
+    // 3. Entity Validation Blueprints (Anti-Update-Gap)
+
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'name', 'email', 'role', 'accountStatus', 'creditBalance', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'name', 'email', 'role', 'accountStatus', 'creditBalance', 'avatarUrl', 'lastTransactionId', 'createdAt', 'updatedAt'])
+        && data.uid is string && data.uid == userId && isValidId(data.uid)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 80
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 200
+        && data.role in ['user', 'admin']
+        && data.accountStatus in ['active', 'suspended']
+        && data.creditBalance is number && data.creditBalance >= 0 && data.creditBalance <= 10000000
+        && (!('avatarUrl' in data) || isValidUrl(data.avatarUrl))
+        && (!('lastTransactionId' in data) || isValidId(data.lastTransactionId))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAdminGrant(data, userId) {
+      return data.keys().hasAll(['uid', 'email', 'grantedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'grantedAt'])
+        && data.uid is string && data.uid == userId && isValidId(data.uid)
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 200
+        && data.grantedAt is timestamp;
+    }
+
+    function isValidProject(data) {
+      return data.keys().hasAll(['userId', 'name', 'description', 'clipCount', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['userId', 'name', 'description', 'thumbnailUrl', 'clipCount', 'createdAt', 'updatedAt'])
+        && isValidId(data.userId)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.description is string && data.description.size() <= 1000
+        && (!('thumbnailUrl' in data) || isValidUrl(data.thumbnailUrl))
+        && data.clipCount is number && data.clipCount >= 0 && data.clipCount <= 500
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidStoryboardClip(data, projectId) {
+      return data.keys().hasAll(['projectId', 'userId', 'clipNumber', 'title', 'prompt', 'duration', 'aspectRatio', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['projectId', 'userId', 'clipNumber', 'title', 'prompt', 'negativePrompt', 'referenceImageUrl', 'characterId', 'duration', 'aspectRatio', 'status', 'generationId', 'outputUrl', 'previousInteractionId', 'createdAt', 'updatedAt'])
+        && data.projectId is string && data.projectId == projectId && isValidId(data.projectId)
+        && isValidId(data.userId)
+        && data.clipNumber is number && data.clipNumber >= 1 && data.clipNumber <= 500
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 120
+        && data.prompt is string && data.prompt.size() >= 1 && data.prompt.size() <= 3000
+        && (!('negativePrompt' in data) || (data.negativePrompt is string && data.negativePrompt.size() <= 1000))
+        && (!('referenceImageUrl' in data) || isValidUrl(data.referenceImageUrl))
+        && (!('characterId' in data) || (data.characterId is string && data.characterId.size() <= 128))
+        && data.duration in [5, 6, 10]
+        && data.aspectRatio in ['16:9', '9:16', '1:1']
+        && data.status in ['draft', 'pending', 'queued', 'processing', 'completed', 'failed', 'cancelled']
+        && (!('generationId' in data) || (data.generationId is string && data.generationId.size() <= 128))
+        && (!('outputUrl' in data) || isValidUrl(data.outputUrl))
+        && (!('previousInteractionId' in data) || (data.previousInteractionId is string && data.previousInteractionId.size() <= 256))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidGeneration(data) {
+      return data.keys().hasAll(['userId', 'title', 'provider', 'prompt', 'generationType', 'duration', 'aspectRatio', 'resolution', 'creditCost', 'refunded', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'userId', 'projectId', 'clipId', 'title', 'provider', 'providerTaskId', 'prompt', 'negativePrompt',
+          'characterDescription', 'motionDescription', 'cameraMovement', 'lighting', 'sceneDescription',
+          'visualStyle', 'generationType', 'duration', 'aspectRatio', 'resolution', 'creativityLevel',
+          'motionStrength', 'creditCost', 'refunded', 'status', 'outputUrl', 'thumbnailUrl', 'sourceAssetUrl',
+          'errorMessage', 'createdAt', 'updatedAt', 'completedAt'
+        ])
+        && isValidId(data.userId)
+        && (!('projectId' in data) || (data.projectId is string && data.projectId.size() <= 128))
+        && (!('clipId' in data) || (data.clipId is string && data.clipId.size() <= 128))
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 140
+        && data.provider in ['kling', 'gemini_omni']
+        && (!('providerTaskId' in data) || (data.providerTaskId is string && data.providerTaskId.size() <= 256))
+        && data.prompt is string && data.prompt.size() >= 1 && data.prompt.size() <= 3000
+        && (!('negativePrompt' in data) || (data.negativePrompt is string && data.negativePrompt.size() <= 1000))
+        && (!('characterDescription' in data) || (data.characterDescription is string && data.characterDescription.size() <= 1000))
+        && (!('motionDescription' in data) || (data.motionDescription is string && data.motionDescription.size() <= 1000))
+        && (!('cameraMovement' in data) || (data.cameraMovement is string && data.cameraMovement.size() <= 80))
+        && (!('lighting' in data) || (data.lighting is string && data.lighting.size() <= 300))
+        && (!('sceneDescription' in data) || (data.sceneDescription is string && data.sceneDescription.size() <= 1000))
+        && (!('visualStyle' in data) || (data.visualStyle is string && data.visualStyle.size() <= 80))
+        && data.generationType in ['text_to_video', 'image_to_video', 'video_to_video', 'video_extension']
+        && data.duration in [5, 6, 10]
+        && data.aspectRatio in ['16:9', '9:16', '1:1']
+        && data.resolution in ['720p', '1080p']
+        && (!('creativityLevel' in data) || (data.creativityLevel is number && data.creativityLevel >= 0 && data.creativityLevel <= 100))
+        && (!('motionStrength' in data) || (data.motionStrength is number && data.motionStrength >= 0 && data.motionStrength <= 100))
+        && data.creditCost is number && data.creditCost >= 10 && data.creditCost <= 10000
+        && data.refunded is bool
+        && data.status in ['pending', 'queued', 'processing', 'completed', 'failed', 'cancelled']
+        && (!('outputUrl' in data) || isValidUrl(data.outputUrl))
+        && (!('thumbnailUrl' in data) || isValidUrl(data.thumbnailUrl))
+        && (!('sourceAssetUrl' in data) || isValidUrl(data.sourceAssetUrl))
+        && (!('errorMessage' in data) || (data.errorMessage is string && data.errorMessage.size() <= 500))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && (!('completedAt' in data) || data.completedAt is timestamp);
+    }
+
+    function isValidUploadedAsset(data) {
+      return data.keys().hasAll(['userId', 'fileName', 'fileType', 'mimeType', 'fileSize', 'storageUrl', 'createdAt'])
+        && data.keys().hasOnly(['userId', 'projectId', 'fileName', 'fileType', 'mimeType', 'fileSize', 'storageUrl', 'createdAt'])
+        && isValidId(data.userId)
+        && (!('projectId' in data) || (data.projectId is string && data.projectId.size() <= 128))
+        && data.fileName is string && data.fileName.size() >= 1 && data.fileName.size() <= 200
+        && data.fileType in ['image', 'video']
+        && data.mimeType is string && data.mimeType.size() >= 3 && data.mimeType.size() <= 80
+        && data.fileSize is number && data.fileSize > 0 && data.fileSize <= 104857600
+        && isValidUrl(data.storageUrl)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidCharacter(data) {
+      return data.keys().hasAll(['userId', 'name', 'description', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['userId', 'name', 'description', 'styleNotes', 'primaryImageUrl', 'createdAt', 'updatedAt'])
+        && isValidId(data.userId)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 100
+        && data.description is string && data.description.size() >= 1 && data.description.size() <= 1500
+        && (!('styleNotes' in data) || (data.styleNotes is string && data.styleNotes.size() <= 500))
+        && (!('primaryImageUrl' in data) || isValidUrl(data.primaryImageUrl))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCharacterReference(data, characterId) {
+      return data.keys().hasAll(['characterId', 'userId', 'imageUrl', 'createdAt'])
+        && data.keys().hasOnly(['characterId', 'userId', 'imageUrl', 'label', 'createdAt'])
+        && data.characterId is string && data.characterId == characterId && isValidId(data.characterId)
+        && isValidId(data.userId)
+        && isValidUrl(data.imageUrl) && data.imageUrl.size() >= 1
+        && (!('label' in data) || (data.label is string && data.label.size() <= 120))
+        && data.createdAt is timestamp;
+    }
+
+    function isValidCreditTransaction(data) {
+      return data.keys().hasAll(['userId', 'amount', 'transactionType', 'description', 'createdAt'])
+        && data.keys().hasOnly(['userId', 'amount', 'transactionType', 'description', 'generationId', 'createdAt'])
+        && isValidId(data.userId)
+        && data.amount is number && data.amount >= -10000 && data.amount <= 100000
+        && data.transactionType in ['signup_bonus', 'generation_debit', 'refund', 'admin_adjustment', 'purchase']
+        && data.description is string && data.description.size() >= 1 && data.description.size() <= 250
+        && (!('generationId' in data) || (data.generationId is string && data.generationId.size() <= 128))
+        && data.createdAt is timestamp;
+    }
+
+    function isValidPromptPreset(data) {
+      return data.keys().hasAll(['userId', 'name', 'positivePrompt', 'createdAt'])
+        && data.keys().hasOnly(['userId', 'name', 'positivePrompt', 'negativePrompt', 'characterDescription', 'motionDescription', 'cameraMovement', 'lighting', 'sceneDescription', 'visualStyle', 'createdAt'])
+        && isValidId(data.userId)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 100
+        && data.positivePrompt is string && data.positivePrompt.size() >= 1 && data.positivePrompt.size() <= 3000
+        && (!('negativePrompt' in data) || (data.negativePrompt is string && data.negativePrompt.size() <= 1000))
+        && (!('characterDescription' in data) || (data.characterDescription is string && data.characterDescription.size() <= 1000))
+        && (!('motionDescription' in data) || (data.motionDescription is string && data.motionDescription.size() <= 1000))
+        && (!('cameraMovement' in data) || (data.cameraMovement is string && data.cameraMovement.size() <= 80))
+        && (!('lighting' in data) || (data.lighting is string && data.lighting.size() <= 300))
+        && (!('sceneDescription' in data) || (data.sceneDescription is string && data.sceneDescription.size() <= 1000))
+        && (!('visualStyle' in data) || (data.visualStyle is string && data.visualStyle.size() <= 80))
+        && data.createdAt is timestamp;
+    }
+
+    // 4. Collection Rules
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin() || (isVerified() && resource.data.uid == request.auth.uid);
+
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().role == 'user'
+        && incoming().accountStatus == 'active'
+        && incoming().creditBalance == 500
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() || (
+            isOwner(userId)
+            && incoming().role == existing().role
+            && incoming().accountStatus == existing().accountStatus
+            && (
+              (
+                incoming().diff(existing()).affectedKeys().hasOnly(['name', 'avatarUrl', 'updatedAt'])
+              ) ||
+              (
+                incoming().diff(existing()).affectedKeys().hasOnly(['creditBalance', 'lastTransactionId', 'updatedAt'])
+                && 'lastTransactionId' in incoming()
+                && existsAfter(/databases/$(database)/documents/creditTransactions/$(incoming().lastTransactionId))
+                && getAfter(/databases/$(database)/documents/creditTransactions/$(incoming().lastTransactionId)).data.userId == request.auth.uid
+                && incoming().creditBalance == existing().creditBalance + getAfter(/databases/$(database)/documents/creditTransactions/$(incoming().lastTransactionId)).data.amount
+                && (
+                  (
+                    getAfter(/databases/$(database)/documents/creditTransactions/$(incoming().lastTransactionId)).data.transactionType == 'generation_debit'
+                    && getAfter(/databases/$(database)/documents/creditTransactions/$(incoming().lastTransactionId)).data.amount < 0
+                    && existsAfter(/databases/$(database)/documents/generations/$(getAfter(/databases/$(database)/documents/creditTransactions/$(incoming().lastTransactionId)).data.generationId))
+                  ) ||
+                  (
+                    getAfter(/databases/$(database)/documents/creditTransactions/$(incoming().lastTransactionId)).data.transactionType == 'refund'
+                    && getAfter(/databases/$(database)/documents/creditTransactions/$(incoming().lastTransactionId)).data.amount > 0
+                    && get(/databases/$(database)/documents/generations/$(getAfter(/databases/$(database)/documents/creditTransactions/$(incoming().lastTransactionId)).data.generationId)).data.userId == request.auth.uid
+                    && get(/databases/$(database)/documents/generations/$(getAfter(/databases/$(database)/documents/creditTransactions/$(incoming().lastTransactionId)).data.generationId)).data.refunded == false
+                    && getAfter(/databases/$(database)/documents/generations/$(getAfter(/databases/$(database)/documents/creditTransactions/$(incoming().lastTransactionId)).data.generationId)).data.refunded == true
+                    && getAfter(/databases/$(database)/documents/generations/$(getAfter(/databases/$(database)/documents/creditTransactions/$(incoming().lastTransactionId)).data.generationId)).data.status in ['failed', 'cancelled']
+                  )
+                )
+              )
+            )
+          )
+        );
+
+      allow delete: if isValidId(userId) && isAdmin();
+    }
+
+    match /admins/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(userId) && isAdmin() && isValidAdminGrant(incoming(), userId) && incoming().grantedAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(userId) && isAdmin();
+    }
+
+    match /projects/{projectId} {
+      allow get: if isValidId(projectId) && (isAdmin() || (isVerified() && existing().userId == request.auth.uid));
+      allow list: if isAdmin() || (isVerified() && resource.data.userId == request.auth.uid);
+
+      allow create: if isValidId(projectId)
+        && isVerified()
+        && isValidProject(incoming())
+        && incoming().userId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(projectId)
+        && isVerified()
+        && isValidProject(incoming())
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() || (
+            existing().userId == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'description', 'thumbnailUrl', 'clipCount', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isValidId(projectId) && (isAdmin() || (isVerified() && existing().userId == request.auth.uid));
+
+      match /clips/{clipId} {
+        allow get: if isValidId(projectId) && isValidId(clipId)
+          && (isAdmin() || (isVerified() && existing().userId == request.auth.uid));
+        allow list: if isValidId(projectId)
+          && (isAdmin() || (isVerified() && resource.data.userId == request.auth.uid));
+
+        allow create: if isValidId(projectId) && isValidId(clipId)
+          && isVerified()
+          && isValidStoryboardClip(incoming(), projectId)
+          && incoming().userId == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/projects/$(projectId))
+          && get(/databases/$(database)/documents/projects/$(projectId)).data.userId == request.auth.uid;
+
+        allow update: if isValidId(projectId) && isValidId(clipId)
+          && isVerified()
+          && isValidStoryboardClip(incoming(), projectId)
+          && incoming().userId == existing().userId
+          && incoming().projectId == existing().projectId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            isAdmin() || (
+              existing().userId == request.auth.uid
+              && get(/databases/$(database)/documents/projects/$(projectId)).data.userId == request.auth.uid
+              && incoming().diff(existing()).affectedKeys().hasOnly(['clipNumber', 'title', 'prompt', 'negativePrompt', 'referenceImageUrl', 'characterId', 'duration', 'aspectRatio', 'status', 'generationId', 'outputUrl', 'previousInteractionId', 'updatedAt'])
+            )
+          );
+
+        allow delete: if isValidId(projectId) && isValidId(clipId)
+          && (isAdmin() || (isVerified() && existing().userId == request.auth.uid));
+      }
+    }
+
+    match /generations/{generationId} {
+      allow get: if isValidId(generationId) && (isAdmin() || (isVerified() && existing().userId == request.auth.uid));
+      allow list: if isAdmin() || (isVerified() && resource.data.userId == request.auth.uid);
+
+      allow create: if isValidId(generationId)
+        && isVerified()
+        && isValidGeneration(incoming())
+        && incoming().userId == request.auth.uid
+        && incoming().refunded == false
+        && incoming().status in ['pending', 'queued', 'processing']
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.accountStatus == 'active'
+        && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.creditBalance == get(/databases/$(database)/documents/users/$(request.auth.uid)).data.creditBalance - incoming().creditCost;
+
+      allow update: if isValidId(generationId)
+        && isVerified()
+        && isValidGeneration(incoming())
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() || (
+            existing().userId == request.auth.uid
+            && (
+              (
+                !(existing().status in ['completed', 'failed', 'cancelled'])
+                && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'providerTaskId', 'outputUrl', 'thumbnailUrl', 'errorMessage', 'completedAt', 'updatedAt'])
+              ) ||
+              (
+                incoming().diff(existing()).affectedKeys().hasOnly(['title', 'updatedAt'])
+              ) ||
+              (
+                existing().status in ['failed', 'cancelled']
+                && existing().refunded == false
+                && incoming().refunded == true
+                && incoming().diff(existing()).affectedKeys().hasOnly(['refunded', 'updatedAt'])
+              )
+            )
+          )
+        );
+
+      allow delete: if isValidId(generationId) && (isAdmin() || (isVerified() && existing().userId == request.auth.uid));
+    }
+
+    match /uploadedAssets/{assetId} {
+      allow get: if isValidId(assetId) && (isAdmin() || (isVerified() && existing().userId == request.auth.uid));
+      allow list: if isAdmin() || (isVerified() && resource.data.userId == request.auth.uid);
+
+      allow create: if isValidId(assetId)
+        && isVerified()
+        && isValidUploadedAsset(incoming())
+        && incoming().userId == request.auth.uid
+        && incoming().createdAt == request.time;
+
+      allow update: if false;
+
+      allow delete: if isValidId(assetId) && (isAdmin() || (isVerified() && existing().userId == request.auth.uid));
+    }
+
+    match /characters/{characterId} {
+      allow get: if isValidId(characterId) && (isAdmin() || (isVerified() && existing().userId == request.auth.uid));
+      allow list: if isAdmin() || (isVerified() && resource.data.userId == request.auth.uid);
+
+      allow create: if isValidId(characterId)
+        && isVerified()
+        && isValidCharacter(incoming())
+        && incoming().userId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(characterId)
+        && isVerified()
+        && isValidCharacter(incoming())
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() || (
+            existing().userId == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'description', 'styleNotes', 'primaryImageUrl', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isValidId(characterId) && (isAdmin() || (isVerified() && existing().userId == request.auth.uid));
+
+      match /references/{referenceId} {
+        allow get: if isValidId(characterId) && isValidId(referenceId)
+          && (isAdmin() || (isVerified() && existing().userId == request.auth.uid));
+        allow list: if isValidId(characterId)
+          && (isAdmin() || (isVerified() && resource.data.userId == request.auth.uid));
+
+        allow create: if isValidId(characterId) && isValidId(referenceId)
+          && isVerified()
+          && isValidCharacterReference(incoming(), characterId)
+          && incoming().userId == request.auth.uid
+          && incoming().createdAt == request.time
+          && exists(/databases/$(database)/documents/characters/$(characterId))
+          && get(/databases/$(database)/documents/characters/$(characterId)).data.userId == request.auth.uid;
+
+        allow update: if false;
+
+        allow delete: if isValidId(characterId) && isValidId(referenceId)
+          && (isAdmin() || (isVerified() && existing().userId == request.auth.uid));
+      }
+    }
+
+    match /creditTransactions/{transactionId} {
+      allow get: if isValidId(transactionId) && (isAdmin() || (isVerified() && existing().userId == request.auth.uid));
+      allow list: if isAdmin() || (isVerified() && resource.data.userId == request.auth.uid);
+
+      allow create: if isValidId(transactionId)
+        && isVerified()
+        && isValidCreditTransaction(incoming())
+        && incoming().createdAt == request.time
+        && (
+          isAdmin() || (
+            incoming().userId == request.auth.uid
+            && (
+              (
+                incoming().transactionType == 'signup_bonus'
+                && incoming().amount == 500
+                && !exists(/databases/$(database)/documents/users/$(request.auth.uid))
+                && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.creditBalance == 500
+              ) ||
+              (
+                incoming().transactionType == 'generation_debit'
+                && incoming().amount < 0
+                && 'generationId' in incoming()
+                && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.lastTransactionId == transactionId
+                && existsAfter(/databases/$(database)/documents/generations/$(incoming().generationId))
+              ) ||
+              (
+                incoming().transactionType == 'refund'
+                && incoming().amount > 0
+                && 'generationId' in incoming()
+                && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.lastTransactionId == transactionId
+                && get(/databases/$(database)/documents/generations/$(incoming().generationId)).data.refunded == false
+                && getAfter(/databases/$(database)/documents/generations/$(incoming().generationId)).data.refunded == true
+              )
+            )
+          )
+        );
+
+      allow update: if false;
+      allow delete: if isValidId(transactionId) && isAdmin();
+    }
+
+    match /promptPresets/{presetId} {
+      allow get: if isValidId(presetId) && (isAdmin() || (isVerified() && existing().userId == request.auth.uid));
+      allow list: if isAdmin() || (isVerified() && resource.data.userId == request.auth.uid);
+
+      allow create: if isValidId(presetId)
+        && isVerified()
+        && isValidPromptPreset(incoming())
+        && incoming().userId == request.auth.uid
+        && incoming().createdAt == request.time;
+
+      allow update: if false;
+      allow delete: if isValidId(presetId) && (isAdmin() || (isVerified() && existing().userId == request.auth.uid));
+    }
+  }
+}
